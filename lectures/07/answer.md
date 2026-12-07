@@ -4,20 +4,67 @@
 
 <!-- アカウント ID・メールアドレス・トークン・パスワード・画面の URL は書かないでください。`aws sts get-caller-identity` の `Arn` にはメールアドレスが含まれるので貼りません。plan は、problem.md の STEP 3 の手順 5 のコマンド（`terraform show -no-color day7.tfplan | sed ...`）の結果から貼ります。終わらなかった STEP は、空欄のままでかまいません。 -->
 
-- STEP 3 の plan の最後の行：
+- STEP 3 の plan の最後の行：`Plan: 36 to add, 0 to change, 0 to destroy.`
 - STEP 3 の plan のうち、`aws_lambda_function.chat` のブロック（`# aws_lambda_function.chat will be created` の行から、対応する `}` まで）：
 
 ```text
+  # aws_lambda_function.chat will be created
+  + resource "aws_lambda_function" "chat" {
+      + architectures                  = (known after apply)
+      + arn                            = (known after apply)
+      + code_sha256                    = (known after apply)
+      + filename                       = "./.build/chat_lambda.zip"
+      + function_name                  = "simplechat-chat"
+      + handler                        = "index.lambda_handler"
+      + id                             = (known after apply)
+      + invoke_arn                     = (known after apply)
+      + last_modified                  = (known after apply)
+      + memory_size                    = 128
+      + package_type                   = "Zip"
+      + publish                        = false
+      + qualified_arn                  = (known after apply)
+      + qualified_invoke_arn           = (known after apply)
+      + region                         = "us-east-1"
+      + reserved_concurrent_executions = -1
+      + response_streaming_invoke_arn  = (known after apply)
+      + role                           = (known after apply)
+      + runtime                        = "python3.14"
+      + signing_job_arn                = (known after apply)
+      + signing_profile_version_arn    = (known after apply)
+      + skip_destroy                   = false
+      + source_code_hash               = "i2+E1BjWjPbR/epVBL9zyipYNUwFNI/aiULW4oGIrTw="
+      + source_code_size               = (known after apply)
+      + tags_all                       = {
+          + "Environment" = "Dev"
+          + "ManagedBy"   = "Terraform"
+          + "Project"     = "simplechat"
+        }
+      + timeout                        = 30
+      + version                        = (known after apply)
 
+      + environment {
+          + variables = {
+              + "MODEL_ID"                = "us.amazon.nova-lite-v1:0"
+              + "SHARED_BEDROCK_ROLE_ARN" = "arn:aws:iam::<ACCOUNT_ID>:role/simplechat-shared-bedrock"
+            }
+        }
+
+      + ephemeral_storage (known after apply)
+
+      + logging_config (known after apply)
+
+      + tracing_config (known after apply)
+    }
 ```
 
-- STEP 4 の apply の最後の行：
-- STEP 4 の `cloudfront_distribution_id`：
-- STEP 5 のログイン前の API の結果（`curl` の 1 行目）：
+- STEP 4 の apply の最後の行：Apply complete! Resources: 36 added, 0 changed, 0 destroyed.
+- STEP 4 の `cloudfront_distribution_id`：`E1AAJI06TFJIMW`
+- STEP 5 のログイン前の API の結果（`curl` の 1 行目）：`HTTP/2 401`
 - STEP 5 の Lambda のログ（STEP 5 の手順 7 のコマンドで表示された行）：
 
 ```text
-
+2026-12-07T07:56:33.473000+00:00 2026/12/07/[$LATEST]72c6254a2cf9408d9d9834a2ae6eed8b Using model: us.amazon.nova-lite-v1:0
+2026-12-07T07:56:34.314000+00:00 2026/12/07/[$LATEST]72c6254a2cf9408d9d9834a2ae6eed8b Bedrock response: {"output": {"message": {"content": [{"text": "Hello! It's great to meet you. If you have any questions or need assistance with something specific, feel free to let me know. Whether you're looking for information, advice, or just want to chat, I'm here to help. How can I assist you today?"}], "role": "assistant"}}, "stopReason": "end_turn", "usage": {"inputTokens": 2, "outputTokens": 60, "totalTokens": 62, "cacheReadInputTokenCount": 0, "cacheWriteInputTokenCount": 0}}
 ```
 
 - 気づき・疑問：
@@ -74,6 +121,22 @@
 <!-- 宿題まで書き終え、もう AWS を使わないと決めたときに片付けて、この欄を書いて push します。
      期限を過ぎても発展を続ける場合は「後で行う」を選んで予定の時期を書き、片付けたらこの欄を書き直して push します。 -->
 
-- 片付けの状況：済 / 後で行う（予定の時期：　　）
-- `terraform destroy` の最後の行：
-- state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：
+- 片付けの状況：済
+- `terraform destroy` の最後の行：`Apply complete! Resources: 0 added, 0 changed, 36 destroyed.`
+- state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：`バケット simplechat-tfstate-<ACCOUNT_ID>-us-east-1 を削除しました。`
+
+## 発展3（講義外）：Docker によるローカル実行環境の構築
+
+Github Codespacesではなく､今後のローカル開発でも扱えるように､Dockerで環境を作成することを試した｡ホスト（Windows）の環境変数や PATH を汚さず、IaC として再現可能なテスト環境を隔離するため、専用 Docker コンテナで実行環境を構築した。
+
+- **構成定義（IaC）**: `.devcontainer/Dockerfile.local`
+  - ベース: `mcr.microsoft.com/devcontainers/python:3.12`
+  - 導入ツール: Node.js 22 (LTS) / Terraform 1.17.2 / AWS CLI v2 / `jq`
+  - コンテナ内限定 env: `AWS_REGION=us-east-1`、`AWS_PROFILE=lecture-practical-ai-engineering`、`CHECKPOINT_DISABLE=1`
+- **ビルド・起動・破棄**:
+  ```powershell
+  docker build -f .devcontainer/Dockerfile.local -t aie2026-lec07:latest .
+  docker run -d --name aie2026-lec07 -v "${PWD}:/workspace" -v "aie2026-aws-sso:/root/.aws" -w /workspace aie2026-lec07:latest sleep infinity
+  # 片付け時: docker rm -f aie2026-lec07 && docker volume rm aie2026-aws-sso
+  ```
+- **工夫した点**: AWS SSO 認証情報（`/root/.aws`）を名前付きボリュームに分離し、ホスト側と混ぜずにコンテナ再作成時の再認証を不要にした。また、`uv sync` を走らせずホスト側の Windows 用 `.venv` を維持した。
